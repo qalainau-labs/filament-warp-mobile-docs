@@ -2,6 +2,12 @@
 
 All notable changes to `qalainau/filament-warp-mobile` will be documented in this file.
 
+## [1.0.1] - 2026-11-28
+
+### Fixed
+
+- **Dragging a card with the mouse no longer opens it**: with `->mouseGestures()` in a panel with SPA prefetching (`->spa(hasPrefetching: true)`), dragging a card that has no swipe actions sideways and letting go opened the record, because Livewire opens those links when the mouse button is released. Pressing a card without moving it still opens it, and fingers were not affected.
+
 ## [1.0.0] - 2026-11-20
 
 ### Added
