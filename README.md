@@ -584,6 +584,25 @@ For a demo, show the panel in an `<iframe>` about 390px wide (the size of a phon
 
 `$table->mobileCards()`, `$table->swipeActions()`, the column roles and `Action::floatingOnMobile()` are macros. They are available in every panel of the app, also in panels without the plugin (the plugin's styles and script are loaded on every page of the app).
 
+## Content Security Policy (CSP nonce)
+
+If your app sends a Content Security Policy without `'unsafe-inline'` in `script-src` and gives each response a nonce with Laravel's `Vite::useCspNonce()` (in a middleware, before the page is rendered), the plugin's inline scripts carry that nonce, so nothing is blocked. This covers the small script in the page head that adds `viewport-fit=cover` for the home-screen app. Livewire and Filament add the same nonce to their own scripts. Without a nonce, the plugin outputs exactly the same HTML as before.
+
+```php
+use Illuminate\Support\Facades\Vite;
+
+// In a middleware, before $next($request):
+Vite::useCspNonce();
+
+$response = $next($request);
+$response->headers->set(
+    'Content-Security-Policy',
+    "script-src 'self' 'nonce-".Vite::cspNonce()."' 'unsafe-eval'",
+);
+```
+
+Keep `'unsafe-eval'`: the Alpine.js bundled with Livewire evaluates `x-data` and `x-on` expressions with `new Function`.
+
 ## Translations
 
 Texts are available in English, Japanese, German, French, Spanish, Italian, Brazilian Portuguese, Korean and Chinese (simplified and traditional). The language follows the app's locale.

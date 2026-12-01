@@ -2,6 +2,14 @@
 
 All notable changes to `qalainau/filament-warp-mobile` will be documented in this file.
 
+## [Unreleased]
+
+## [1.1.0] - 2026-12-01
+
+### Added
+
+- CSP nonce support: when the app gives responses a nonce with `Vite::useCspNonce()` (a Content Security Policy without `'unsafe-inline'`), the plugin adds it to the head script that adds `viewport-fit=cover` for the home-screen app. Without a nonce the HTML is unchanged.
+
 ## [1.0.1] - 2026-11-28
 
 ### Fixed
