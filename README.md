@@ -21,6 +21,7 @@ Open the demo on your phone (or make the window narrow), swipe a delivery to mar
 - [Back button](#back-button)
 - [Card lists](#card-lists)
 - [Swipe actions](#swipe-actions)
+- [Long press](#long-press)
 - [Pull to refresh](#pull-to-refresh)
 - [Bottom sheets](#bottom-sheets)
 - [Floating action button and touch targets](#floating-action-button-and-touch-targets)
@@ -163,6 +164,22 @@ $panel->plugin(
 
 A tab that points at a resource or a page uses what Filament's navigation already knows: its label, icon, active icon, badge, badge color, URL (with the tenant in it), `canAccess()` and whether it is the current page. Anything you write on the tab replaces it.
 
+### Search tab
+
+Add `MobileTab::search()` to open Filament's global search in a bottom sheet on phones:
+
+```php
+->tabs([
+    MobileTab::make('orders')->resource(OrderResource::class),
+    MobileTab::search(),
+    MobileTab::make('reports')->page(Reports::class),
+])
+```
+
+This reuses Filament's global search, so the panel needs resources that support global search. The tab is hidden when global search is disabled with `->globalSearch(false)` or no resource can be searched. It is never added to automatic tabs. Its label, icon, active icon and visibility can be customized like other tabs; badges are not shown. It also works inside **More**.
+
+Below the plugin's breakpoint, the top bar search field is hidden when this tab is present. Tap the tab to focus the search field and open the keyboard. Results appear above the field; close with the backdrop, Escape or the close button. Navigation and browser back also close the sheet. Wider screens keep Filament's normal search.
+
 ### Plugin methods for the bar
 
 | Method | Arguments | Default | What it does |
@@ -177,6 +194,7 @@ The bar holds five places. With More, that is four tabs and More; without More (
 
 | Method | Arguments | What it does |
 | --- | --- | --- |
+| `MobileTab::search()` | `?string $name = 'search'` | A button tab that opens Filament's global search in a bottom sheet on phones. |
 | `MobileTab::make()` | `string $name` | A new tab. The name is only an identifier; it is the label (made into a headline) when nothing else gives one. |
 | `->resource()` | `string $resource` | Points at a resource's list page. |
 | `->page()` | `string $page` | Points at a page. |
@@ -228,6 +246,43 @@ FilamentWarpMobilePlugin::make()
 | `homeScreenApp()` | `bool\|Closure $condition = true, string\|Closure\|null $name = null, string\|Closure\|null $shortName = null, string\|Closure\|null $icon = null, string\|Closure\|null $themeColor = null` | on | `$condition: false` turns all of the above off. `name` is the app's name (default: the panel's brand name, then `config('app.name')`), `shortName` is the label under the icon (default: the first 12 characters of the name), `icon` is a URL, `themeColor` is a hex color. |
 
 **Full screen and the safe areas.** When the panel is opened from the home screen (and only then; not in a Safari tab), a small script in the `<head>` adds `viewport-fit=cover` to the page's viewport. The page then reaches the very bottom and top edges of the phone, and the tab bar, the floating button, bottom sheets and the top bar keep clear of the home indicator, the status bar and (in landscape) the notch through `env(safe-area-inset-*)`. Without it, `env(safe-area-inset-bottom)` is 0 and the tab bar sits on the home indicator. It adds the viewport again after every `wire:navigate` page change (`->spa()` panels), so the space does not disappear after the first tap on a tab. In landscape, the page, the sidebar and modals also keep clear of the notch or the Dynamic Island on the left and right.
+
+### App icon badge
+
+Show the number of deliveries still due today on the app's home-screen icon. This is opt-in and independent of screen width.
+
+```php
+$dueCount = fn (): int => Delivery::query()
+    ->whereDate('due_on', today())
+    ->where('done', false)
+    ->count();
+
+FilamentWarpMobilePlugin::make()
+    ->appBadge($dueCount)
+    ->tabs([
+        MobileTab::make('deliveries')
+            ->resource(DeliveryResource::class)
+            ->badge($dueCount),
+    ]);
+```
+
+The same closure can supply `MobileTab::badge()` and the app icon badge; each evaluates it independently.
+
+| Method | Arguments | Default | What it does |
+| --- | --- | --- | --- |
+| `appBadge()` | `int\|Closure\|null $count, bool\|Closure $condition = true` | off | A positive count sets the badge; zero, a negative count or a closure returning null clears it. A null argument or a false condition disables updates. |
+
+The count is read when the page opens, after SPA navigation and once per Livewire update request, even when that request updates several components. Keep the count closure's query lightweight. It is not evaluated on the login screen or before a tenant is selected. `hasAppBadge(): bool` reports whether configured and enabled; `getAppBadge(): ?int` returns the evaluated count (at least zero), or null when disabled.
+
+Applications that already know the count, including broadcast listeners, can update the icon directly:
+
+```js
+window.dispatchEvent(new CustomEvent('warp-mobile:app-badge', {
+    detail: { count: 3 }, // 0 clears the badge
+}))
+```
+
+This uses the Badging API for installed home-screen apps: iOS 16.4+ home-screen apps, Android Chrome and supported desktop PWAs. Some devices require notification permission; on iOS, the badge is not shown without it. Warp Mobile does not request permission or create push notifications. Unsupported browsers do nothing, rejected API calls are ignored, and consecutive identical counts are sent only once.
 
 ### Notes
 
@@ -317,6 +372,46 @@ A column without a role is a small line with its label. If **no** column has a r
 - **Column roles are added to the cell with `extraCellAttributes` in merge mode.** If you call `extraCellAttributes([...])` on the same column *afterwards* without `merge: true`, the role is lost. Write `->extraCellAttributes([...], merge: true)`.
 - On a card whose table has no `recordUrl()` and no `recordAction()`, tapping it does nothing, since there is nothing to open.
 - Wide screens show the normal table.
+
+## Load more
+
+Use a single growing list on phones instead of numbered pages:
+
+```php
+$table
+    ->mobileCards()
+    ->mobileLoadMore();
+
+$table->mobileLoadMore(auto: true); // Also load when the button approaches the viewport.
+$table->mobileLoadMore(max: 200);   // Bound the number of records loaded at once.
+```
+
+`mobileLoadMore(bool|Closure $condition = true, bool|Closure $auto = false, int|Closure $max = 500)` is opt-in. `hasMobileLoadMore()` reports whether it is enabled for a paginated table with a numeric default page size. Closures are evaluated in the table context.
+
+Each press increases the page size by the table's default page size and rereads the first page, up to `max`. This bounds the growing query and rendering cost; it does not append a separately fetched page. Search, applied filters, sorting, grouping and resource tab changes reset the size. Selected rows remain selected when more rows are loaded. Expanded sizes are kept in signed Livewire state, never the session, and reopening the page starts at its normal size.
+
+Below the panel breakpoint (default `md`), the full-width **Show more** button replaces the pagination navigation. It stays available with `auto: true`, which observes it 200px before it enters the viewport and pauses offline or during a request. Loading disables the button; updates keep scroll position and announce how many additional rows appeared. A total is shown only when the paginator knows it. At `max`, loading stops even if more records exist. Set `max` at least as high as the normal page size; it bounds expansion and does not reduce the initial page.
+
+Wide screens retain normal pagination; returning to a wide screen clears the expanded size. Simple and cursor pagination work too. Tables with `paginated(false)` or a default page size of `'all'` keep their existing behavior. With Warp Table, combine `mobileCards()` and `mobileLoadMore()` so `warpNativeBelow` supplies Filament's table below the breakpoint.
+
+## Filter sheet
+
+Use `$table->mobileFilterSheet()` to open the existing filter dropdown as a bottom sheet on phones, with a backdrop, a drag handle and a sticky action row. It works with or without `mobileCards()`.
+
+```php
+$table
+    ->mobileCards()
+    ->mobileFilterSheet()
+    ->filters([
+        SelectFilter::make('status')->options(['open' => 'Open', 'closed' => 'Closed']),
+    ]);
+```
+
+`mobileFilterSheet(bool|Closure $condition = true)` accepts a condition evaluated on the table; `hasMobileFilterSheet()` reports whether it applies to the current dropdown layout. The sheet follows the panel breakpoint (`md` without the plugin). Extra table attributes are merged; use `extraAttributes(..., merge: true)` for attributes added afterwards.
+
+Deferred filters keep Filament's Apply and Reset actions. With `deferFilters(false)`, filters update immediately and a **Show results** button fixed at the bottom closes the sheet. Drag the handle or heading down, tap the backdrop, or press Escape to close. Filament's existing active-filter badge is reused.
+
+`FiltersLayout::Modal` continues to use the plugin's **Bottom sheets** setting. Inline layouts and wide screens keep their existing presentation. Sorting keeps Filament's native `<select>` and the operating system's picker.
 
 ## Swipe actions
 
@@ -417,6 +512,25 @@ The script and the styles of Warp Mobile pick up these attributes (the buttons t
 | Each button in a tray | a `<button>` with the class `fi-warp-mobile-swipe-btn`, plus `fi-color fi-color-<color>` for a colored button (gray without them). An icon with the class `fi-icon`, then the label |
 
 Draw the swipe cell only on narrow screens or hide it on wide ones: the styles show the trays only below the width of the class. Stop the click of the buttons from reaching the row if tapping the row opens something.
+
+## Long press
+
+Opt in to a sheet containing all of a card's existing record actions, including actions in groups. This gives actions beyond the three allowed on each swipe side a place to live.
+
+```php
+$table
+    ->mobileCards()
+    ->swipeActions(trailing: ['delete'])
+    ->longPressActions();
+
+$table->longPressActions(selection: false); // Actions only
+```
+
+`longPressActions(bool|Closure $condition = true, bool|Closure $selection = true)` works only on mobile card tables below the configured breakpoint. Hold a card for 500ms without moving eight pixels. With `->mouseGestures()`, a mouse hold works too. A successful hold suppresses the following card-opening click.
+
+When selection is enabled and Filament bulk actions and a selectable checkbox are available, **Select** enters selection mode and selects that card. Tap or hold cards to toggle them; the bottom bar shows the count, Filament's existing bulk actions, and **Done**. Done clears the selection; an empty selection or page navigation also ends the mode. The original checkboxes remain available.
+
+Actions stay in their original DOM and retain authorization, visibility, confirmation and URL behavior. Close the sheet by tapping the backdrop, pressing Escape, or dragging its heading down. The sheet has a dialog label, focuses its first action and returns focus to the card when closed. Keyboard users can continue using the regular row actions. Tables without `longPressActions()` keep their existing HTML.
 
 ## Pull to refresh
 
@@ -579,6 +693,7 @@ For a demo, show the panel in an `<iframe>` about 390px wide (the size of a phon
 | `bottomSheets()` | `bool\|Closure $condition = true` |
 | `mouseGestures()` | `bool\|Closure $condition = true` |
 | `homeScreenApp()` | `bool\|Closure $condition = true, string\|Closure\|null $name = null, string\|Closure\|null $shortName = null, string\|Closure\|null $icon = null, string\|Closure\|null $themeColor = null` |
+| `appBadge()` | `int\|Closure\|null $count, bool\|Closure $condition = true` |
 
 `FilamentWarpMobilePlugin::get()` returns the plugin of the current panel, and `FilamentWarpMobilePlugin::current()` returns it or `null` when the current panel has no Warp Mobile.
 
@@ -671,6 +786,20 @@ includes:
 ```
 
 The extension reads the macros that are registered when Larastan boots your app, so it needs [Larastan](https://github.com/larastan/larastan) (plain PHPStan does not boot the app). It also covers the macros your own app adds to Filament components.
+
+## Troubleshooting
+
+### `php artisan warp:doctor`
+
+If something does not work after installing or updating, run:
+
+```bash
+php artisan warp:doctor
+```
+
+It checks every Warp plugin in your app at once and changes nothing: the installed versions and whether Filament and Livewire meet each plugin's minimum, whether `php artisan filament:assets` was run after the last update, whether all Warp migrations have run, saved rows that a tenant panel cannot see, and the queue (the `sync` driver, failed Warp jobs). It exits with code 1 when it finds an error, so you can also run it after a deploy. Add `--json` for a machine-readable report. `php artisan about` also shows a short "Warp" section (versions and assets).
+
+When you contact support, please paste the output.
 
 ## Support
 

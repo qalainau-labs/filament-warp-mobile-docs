@@ -4,6 +4,22 @@ All notable changes to `qalainau/filament-warp-mobile` will be documented in thi
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-05
+
+### Added
+
+- Opt-in `$table->longPressActions()` opens existing card record actions in a mobile sheet, with optional selection mode using Filament bulk actions.
+
+- Opt-in `$table->mobileLoadMore()` replaces mobile pagination with a bounded growing list, optional automatic loading, signed transient counts and accessible progress announcements.
+
+- Opt-in `$table->mobileFilterSheet()` presents dropdown filters as a mobile bottom sheet with a drag handle, backdrop and sticky actions, including Show results for immediate filters.
+
+- Opt-in `MobileTab::search()` opens Filament's existing global search in a mobile bottom sheet, including from More, with keyboard-aware positioning and accessible close controls.
+
+- Opt-in `->appBadge()` updates the installed app icon badge on page loads, SPA navigation and Livewire updates, with a browser event for application-supplied counts.
+- `php artisan warp:doctor` checks the installed Warp plugins in one go without changing anything: versions, the Filament and Livewire minimums, assets that were not published with `php artisan filament:assets`, migrations that have not run, saved rows without a tenant, and the queue. `php artisan about` shows a short "Warp" section. With several Warp plugins installed there is still one command and one section.
+- Focus rings and selected states stay visible with Windows high contrast (forced colors) and the increase contrast setting: they are drawn with lines instead of colors and shadows only. Nothing changes for other users.
+
 ## [1.1.0] - 2026-12-01
 
 ### Added
